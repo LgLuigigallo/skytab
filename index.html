@@ -27,6 +27,7 @@
       --sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       --board-font: clamp(0.62rem, 1.62vh, 1rem);
       --clock-size: clamp(4.25rem, 19vh, 10.5rem);
+      --row-count: 6;
     }
 
     body[data-theme="light"] {
@@ -381,7 +382,7 @@
     .rows {
       min-height: 0;
       display: grid;
-      grid-template-rows: repeat(6, minmax(0, 1fr));
+      grid-template-rows: repeat(var(--row-count), minmax(0, 1fr));
       gap: 0.36rem;
     }
 
@@ -725,16 +726,37 @@
       transform: translateX(1.35rem);
     }
 
-    body[data-kiosk="true"] .settings-button,
-    body[data-kiosk="true"] .round-action-button {
-      opacity: 0.18;
+    body[data-kiosk="true"] .clock-date,
+    body[data-kiosk="true"] .board-topbar,
+    body[data-kiosk="true"] .toast {
+      display: none;
+    }
+
+    body[data-kiosk="true"] .clock-content {
+      transform: none;
+      gap: clamp(0.45rem, 1.2vh, 0.9rem);
+    }
+
+    body[data-kiosk="true"] .clock-panel {
+      padding-bottom: 0;
+    }
+
+    body[data-kiosk="true"] .flight-board {
+      padding: clamp(0.4rem, 1vh, 0.72rem);
+    }
+
+    body[data-kiosk="true"] .settings-button {
+      opacity: 0;
+      border-color: transparent;
+      background: transparent;
+      box-shadow: none;
     }
 
     body[data-kiosk="true"] .settings-button:hover,
-    body[data-kiosk="true"] .settings-button:focus-visible,
-    body[data-kiosk="true"] .round-action-button:hover,
-    body[data-kiosk="true"] .round-action-button:focus-visible {
-      opacity: 1;
+    body[data-kiosk="true"] .settings-button:focus-visible {
+      opacity: 0.7;
+      border-color: var(--line);
+      background: color-mix(in srgb, var(--panel) 78%, transparent);
     }
 
     .theme-option {
@@ -808,7 +830,7 @@
 
     @media (max-width: 720px) {
       :root {
-        --board-font: 0.5rem;
+        --board-font: 0.62rem;
         --clock-size: clamp(3.25rem, 16vh, 6.2rem);
       }
 
@@ -871,7 +893,7 @@
 
     @media (max-width: 420px) {
       :root {
-        --board-font: 0.42rem;
+        --board-font: 0.58rem;
         --clock-size: clamp(2.4rem, 11vh, 4.2rem);
       }
 
@@ -909,9 +931,62 @@
       }
     }
 
+    @media (max-width: 520px) {
+      .flight-board {
+        gap: 0.24rem;
+      }
+
+      .board-header,
+      .flight-row {
+        grid-template-columns: 18% 40% 18% 18%;
+        grid-template-areas:
+          "time flight departure arrival"
+          "airline airline airline airline";
+        gap: 0.18rem;
+      }
+
+      .board-header {
+        font-size: 0.58rem;
+        align-items: center;
+      }
+
+      .board-header > div:nth-child(1),
+      .flap-field-time {
+        grid-area: time;
+      }
+
+      .board-header > div:nth-child(2),
+      .flap-field-flight {
+        grid-area: flight;
+      }
+
+      .board-header > div:nth-child(3),
+      .flap-field-airline {
+        grid-area: airline;
+      }
+
+      .board-header > div:nth-child(4),
+      .flap-field-departure {
+        grid-area: departure;
+      }
+
+      .board-header > div:nth-child(5),
+      .flap-field-arrival {
+        grid-area: arrival;
+      }
+
+      .flight-row {
+        grid-template-rows: minmax(0, 1fr) minmax(0, 0.82fr);
+      }
+
+      .flap-char {
+        min-height: 1.18rem;
+      }
+    }
+
     @media (max-height: 680px) {
       :root {
-        --board-font: 0.54rem;
+        --board-font: 0.58rem;
         --clock-size: clamp(3.2rem, 16vh, 7.4rem);
       }
 
@@ -1002,6 +1077,9 @@
             <input id="locationInput" name="location" type="search" autocomplete="off" placeholder="Milan, Rome, Viterbo">
             <button class="primary-button" id="searchButton" type="button">Search</button>
           </div>
+          <div class="settings-actions">
+            <button class="ghost-button" id="deviceLocationButton" type="button">Use device position</button>
+          </div>
           <div class="feedback" id="geocodeFeedback" role="status" aria-live="polite"></div>
         </div>
 
@@ -1025,6 +1103,16 @@
               <option value="60">60 seconds</option>
               <option value="120">120 seconds</option>
               <option value="300">5 minutes</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="visibleFlightsInput">Flights on screen</label>
+            <select id="visibleFlightsInput" name="visibleFlights">
+              <option value="3">3 flights</option>
+              <option value="4">4 flights</option>
+              <option value="5">5 flights</option>
+              <option value="6">6 flights</option>
+              <option value="8">8 flights</option>
             </select>
           </div>
           <div class="field">
@@ -1098,13 +1186,14 @@
       const OPENSKY_ENDPOINT = "https://opensky-network.org/api/states/all";
       const AIRPLANES_LIVE_ENDPOINT = "https://api.airplanes.live/v2/point";
       const NOMINATIM_ENDPOINT = "https://nominatim.openstreetmap.org/search";
+      const NOMINATIM_REVERSE_ENDPOINT = "https://nominatim.openstreetmap.org/reverse";
       const DEFAULT_CORS_PROXY = "https://api.allorigins.win/raw?url=";
       const FALLBACK_CORS_PROXIES = [
         "https://api.allorigins.win/raw?url=",
         "https://corsproxy.org/?"
       ];
       const EARTH_RADIUS_KM = 6371.0088;
-      const MAX_ROWS = 6;
+      const MAX_FLIGHT_ROWS = 8;
 
       const DEFAULT_SETTINGS = {
         locationName: "Roma",
@@ -1112,6 +1201,7 @@
         lon: 12.496366,
         radiusKm: 35,
         refreshSec: 60,
+        visibleFlights: 6,
         theme: "dark",
         kioskMode: false,
         openskyClientId: "",
@@ -1363,11 +1453,13 @@
         lonInput: document.getElementById("lonInput"),
         radiusInput: document.getElementById("radiusInput"),
         refreshInput: document.getElementById("refreshInput"),
+        visibleFlightsInput: document.getElementById("visibleFlightsInput"),
         openskyClientIdInput: document.getElementById("openskyClientIdInput"),
         openskyClientSecretInput: document.getElementById("openskyClientSecretInput"),
         corsProxyInput: document.getElementById("corsProxyInput"),
         credentialsFileInput: document.getElementById("credentialsFileInput"),
         importCredentialsButton: document.getElementById("importCredentialsButton"),
+        deviceLocationButton: document.getElementById("deviceLocationButton"),
         testApiButton: document.getElementById("testApiButton"),
         clearCredentialsButton: document.getElementById("clearCredentialsButton"),
         kioskInput: document.getElementById("kioskInput"),
@@ -1383,7 +1475,8 @@
         refreshTimer: null,
         clockTimer: null,
         toastTimer: null,
-        lastRows: [],
+        resizeTimer: null,
+        lastFlights: [],
         refreshInProgress: false
       };
 
@@ -1417,6 +1510,11 @@
         const refreshSec = [30, 60, 120, 300].includes(Number(settings.refreshSec))
           ? Number(settings.refreshSec)
           : DEFAULT_SETTINGS.refreshSec;
+        const visibleFlights = clamp(
+          Math.round(toFiniteNumber(settings.visibleFlights, DEFAULT_SETTINGS.visibleFlights)),
+          1,
+          MAX_FLIGHT_ROWS
+        );
 
         return {
           locationName: String(settings.locationName || DEFAULT_SETTINGS.locationName).trim() || DEFAULT_SETTINGS.locationName,
@@ -1424,6 +1522,7 @@
           lon: clamp(lon, -180, 180),
           radiusKm,
           refreshSec,
+          visibleFlights,
           theme: ["dark", "light", "amber"].includes(settings.theme) ? settings.theme : DEFAULT_SETTINGS.theme,
           kioskMode: Boolean(settings.kioskMode),
           openskyClientId: String(settings.openskyClientId || settings.clientId || settings.openskyUser || ""),
@@ -1438,6 +1537,7 @@
         applyTheme(app.settings.theme);
         applyKioskMode(app.settings.kioskMode);
         updateStaticLabels();
+        ensureBoardShape();
       }
 
       function bindEvents() {
@@ -1449,12 +1549,14 @@
         els.saveSettingsButton.addEventListener("click", () => {
           readSettingsForm();
           saveSettings();
+          renderFlights(app.lastFlights);
           startFlightLoop(true);
           closeSettings();
           showToast("Settings saved");
         });
 
         els.searchButton.addEventListener("click", searchLocation);
+        els.deviceLocationButton.addEventListener("click", useDeviceLocation);
         els.importCredentialsButton.addEventListener("click", () => els.credentialsFileInput.click());
         els.credentialsFileInput.addEventListener("change", importCredentialsFile);
         els.testApiButton.addEventListener("click", () => testOpenSkyApi({ fromTopbar: false }));
@@ -1489,6 +1591,8 @@
         });
 
         document.addEventListener("fullscreenchange", updateFullscreenButton);
+        window.addEventListener("resize", scheduleResponsiveBoardUpdate);
+        window.addEventListener("orientationchange", scheduleResponsiveBoardUpdate);
         window.addEventListener("online", () => startFlightLoop(true));
       }
 
@@ -1510,6 +1614,7 @@
         els.lonInput.value = roundCoord(app.settings.lon);
         els.radiusInput.value = Math.round(app.settings.radiusKm);
         els.refreshInput.value = String(app.settings.refreshSec);
+        els.visibleFlightsInput.value = String(app.settings.visibleFlights);
         els.openskyClientIdInput.value = app.settings.openskyClientId;
         els.openskyClientSecretInput.value = app.settings.openskyClientSecret;
         els.corsProxyInput.value = app.settings.corsProxyUrl;
@@ -1531,6 +1636,7 @@
           lon: els.lonInput.value,
           radiusKm: els.radiusInput.value,
           refreshSec: els.refreshInput.value,
+          visibleFlights: els.visibleFlightsInput.value,
           openskyClientId: els.openskyClientIdInput.value.trim(),
           openskyClientSecret: els.openskyClientSecretInput.value,
           corsProxyUrl: els.corsProxyInput.value.trim(),
@@ -1647,6 +1753,86 @@
         }
       }
 
+      async function useDeviceLocation() {
+        if (!navigator.geolocation) {
+          setFeedback("Device position unavailable", "error");
+          return;
+        }
+
+        readSettingsForm();
+        setFeedback("Requesting device position...");
+        els.deviceLocationButton.disabled = true;
+
+        try {
+          const position = await getDevicePosition();
+          const lat = Number(position.coords.latitude);
+          const lon = Number(position.coords.longitude);
+          if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+            setFeedback("Invalid device coordinates", "error");
+            return;
+          }
+
+          let locationName = "Current position";
+          try {
+            locationName = await reverseGeocodePlace(lat, lon) || locationName;
+          } catch (reverseError) {
+            console.warn("Reverse geocoding unavailable", reverseError);
+          }
+
+          app.settings = sanitizeSettings({
+            ...app.settings,
+            locationName,
+            lat,
+            lon
+          });
+          saveSettings();
+          syncSettingsForm();
+          startFlightLoop(true);
+          setFeedback(`Using: ${app.settings.locationName}`, "ok");
+          showToast("Device position loaded");
+        } catch (error) {
+          setFeedback(geolocationErrorMessage(error), "error");
+          console.warn("Device geolocation failed", error);
+        } finally {
+          els.deviceLocationButton.disabled = false;
+        }
+      }
+
+      function getDevicePosition() {
+        return new Promise((resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(resolve, reject, {
+            enableHighAccuracy: true,
+            timeout: 15000,
+            maximumAge: 60000
+          });
+        });
+      }
+
+      async function reverseGeocodePlace(lat, lon) {
+        const params = new URLSearchParams({
+          format: "json",
+          lat: String(lat),
+          lon: String(lon),
+          zoom: "10",
+          addressdetails: "1",
+          "accept-language": "en"
+        });
+        const response = await fetch(`${NOMINATIM_REVERSE_ENDPOINT}?${params.toString()}`, {
+          headers: { "Accept": "application/json" }
+        });
+        if (!response.ok) throw new Error(`Nominatim reverse ${response.status}`);
+
+        const place = await response.json();
+        return compactPlaceName(place, "Current position");
+      }
+
+      function geolocationErrorMessage(error) {
+        if (error && error.code === 1) return "Position permission denied";
+        if (error && error.code === 2) return "Device position unavailable";
+        if (error && error.code === 3) return "Position request timed out";
+        return "Device position unavailable";
+      }
+
       function compactPlaceName(place, fallback) {
         const address = place.address || {};
         return (
@@ -1704,7 +1890,10 @@
       }
 
       function updateStaticLabels() {
-        els.placeLabel.textContent = `${normalizeBoardText(app.settings.locationName)} / ${roundCoord(app.settings.lat)}, ${roundCoord(app.settings.lon)}`;
+        const place = normalizeBoardText(app.settings.locationName);
+        els.placeLabel.textContent = app.settings.kioskMode
+          ? place
+          : `${place} / ${roundCoord(app.settings.lat)}, ${roundCoord(app.settings.lon)}`;
         els.radiusLabel.textContent = `RANGE ${Math.round(app.settings.radiusKm)} KM`;
       }
 
@@ -1736,11 +1925,12 @@
         tick();
       }
 
-      function buildBoard() {
+      function buildBoard(rowLimit = getEffectiveFlightLimit()) {
         els.flightRows.innerHTML = "";
+        els.flightRows.style.setProperty("--row-count", rowLimit);
         app.rowEls = [];
 
-        for (let rowIndex = 0; rowIndex < MAX_ROWS; rowIndex += 1) {
+        for (let rowIndex = 0; rowIndex < rowLimit; rowIndex += 1) {
           const rowEl = document.createElement("div");
           rowEl.className = "flight-row is-empty";
           rowEl.dataset.index = String(rowIndex);
@@ -1772,6 +1962,46 @@
           els.flightRows.appendChild(rowEl);
           app.rowEls.push(rowEl);
         }
+      }
+
+      function ensureBoardShape() {
+        const rowLimit = getEffectiveFlightLimit();
+        els.flightRows.style.setProperty("--row-count", rowLimit);
+        if (app.rowEls.length !== rowLimit) buildBoard(rowLimit);
+        return rowLimit;
+      }
+
+      function getConfiguredFlightLimit() {
+        return clamp(
+          Math.round(toFiniteNumber(app.settings.visibleFlights, DEFAULT_SETTINGS.visibleFlights)),
+          1,
+          MAX_FLIGHT_ROWS
+        );
+      }
+
+      function getEffectiveFlightLimit() {
+        const configured = getConfiguredFlightLimit();
+        const width = window.innerWidth || document.documentElement.clientWidth || 1024;
+        const height = window.innerHeight || document.documentElement.clientHeight || 768;
+        let viewportCap = MAX_FLIGHT_ROWS;
+
+        if (width <= 430) viewportCap = height <= 740 ? 3 : 4;
+        else if (width <= 560) viewportCap = 4;
+        else if (width <= 720 || height <= 680) viewportCap = 5;
+
+        return clamp(Math.min(configured, viewportCap), 1, MAX_FLIGHT_ROWS);
+      }
+
+      function scheduleResponsiveBoardUpdate() {
+        window.clearTimeout(app.resizeTimer);
+        app.resizeTimer = window.setTimeout(() => {
+          const previous = app.rowEls.length;
+          const next = getEffectiveFlightLimit();
+          if (previous !== next) {
+            buildBoard(next);
+            renderFlights(app.lastFlights);
+          }
+        }, 120);
       }
 
       function startFlightLoop(runNow = false) {
@@ -1966,7 +2196,7 @@
           })
           .filter(Boolean)
           .sort((a, b) => a.distance - b.distance)
-          .slice(0, MAX_ROWS);
+          .slice(0, getConfiguredFlightLimit());
       }
 
       function parseAirplanesLiveAircraft(aircraft, nowMs) {
@@ -1997,14 +2227,21 @@
           })
           .filter(Boolean)
           .sort((a, b) => a.distance - b.distance)
-          .slice(0, MAX_ROWS);
+          .slice(0, getConfiguredFlightLimit());
       }
 
       function renderFlights(flights) {
-        const rows = flights.length > 0 ? flights : [emptyTrafficRow()];
-        els.flightCountLabel.textContent = `${flights.length} ${flights.length === 1 ? "FLIGHT" : "FLIGHTS"}`;
+        app.lastFlights = Array.isArray(flights) ? flights.slice(0, MAX_FLIGHT_ROWS) : [];
+        const rowLimit = ensureBoardShape();
+        const visibleFlights = app.lastFlights.slice(0, rowLimit);
+        const rows = visibleFlights.length > 0 ? visibleFlights : [emptyTrafficRow()];
+        const total = app.lastFlights.length;
+        const shown = Math.min(total, rowLimit);
+        els.flightCountLabel.textContent = total > shown
+          ? `${shown}/${total} FLIGHTS`
+          : `${total} ${total === 1 ? "FLIGHT" : "FLIGHTS"}`;
 
-        for (let index = 0; index < MAX_ROWS; index += 1) {
+        for (let index = 0; index < rowLimit; index += 1) {
           const row = rows[index] || blankRow();
           updateRow(index, row);
         }
@@ -2016,7 +2253,8 @@
           { time: "--:--", flight: "! OPEN", airline: "SKY", departure: "---", arrival: "---" }
         ];
 
-        for (let index = 0; index < MAX_ROWS; index += 1) {
+        const rowLimit = ensureBoardShape();
+        for (let index = 0; index < rowLimit; index += 1) {
           updateRow(index, rows[index] || blankRow());
         }
       }
@@ -2187,7 +2425,7 @@
 
       function formatAirline(callsign) {
         const code = airlineCodeFromCallsign(callsign);
-        if (!code) return "PRIVATO";
+        if (!code) return "PRIVATE";
         return AIRLINE_ALIAS.get(code) || code;
       }
 

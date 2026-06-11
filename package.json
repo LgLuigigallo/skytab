@@ -1,0 +1,24 @@
+{
+  "name": "skytab",
+  "version": "1.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "browserslist": [
+    "chrome >= 53"
+  ],
+  "devDependencies": {
+    "@vitejs/plugin-legacy": "^7.2.1",
+    "abortcontroller-polyfill": "^1.7.8",
+    "core-js": "^3.46.0",
+    "postcss": "^8.5.6",
+    "postcss-preset-env": "^10.4.0",
+    "regenerator-runtime": "^0.14.1",
+    "terser": "^5.44.1",
+    "vite": "^7.2.6"
+  }
+}
